@@ -95,10 +95,10 @@ export function wallDelta(S: WallState, phiDeg: number, G?: GeometryResult): Wal
           ? 'virtual back in the soil (battered stem back)'
           : 'virtual back of R.C. L / inverted-T wall'
     }: δmax = min(φ′/2, backfill slope β) = min(${f(phiDeg / 2, 1)}°, ${f(b, 1)}°) = ${f(dmax, 1)}°`;
-  } else if (S.ty === 'Li' || S.ty === 'G') {
+  } else if (S.ty === 'Li' || (S.ty as string) === 'G') {
     dmax = (2 * phiDeg) / 3;
     src = `Geoguide 1 (2020) Table 14 – soil/wall interface of ${
-      S.ty === 'G'
+      (S.ty as string) === 'G'
         ? 'mass concrete (gravity) wall, pressure on the concrete back face'
         : 'R.C. reversed L-shaped wall'
     }: δmax = 2φ′/3 = ${f((2 * phiDeg) / 3, 1)}°`;

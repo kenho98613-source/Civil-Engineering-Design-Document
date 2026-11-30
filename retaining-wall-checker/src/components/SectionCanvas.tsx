@@ -109,7 +109,7 @@ export function SectionCanvas({
     if (!gEl) return;
     const idx = +(gEl.getAttribute('data-h') ?? -1);
     const h = rendered.handles[idx];
-    const sv0 = gEl.ownerSVGElement;
+    const sv0 = (gEl as SVGGraphicsElement).ownerSVGElement;
     if (!h || !sv0) return;
     e.preventDefault();
     const r = sv0.getBoundingClientRect();

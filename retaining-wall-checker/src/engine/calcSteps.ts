@@ -11,6 +11,8 @@
 
 import type {
   CalcAllSuccessResult,
+  CurtailmentResult,
+  DiagramMap,
   CompResult,
   KeyMechResult,
   LoadComponent,
@@ -24,7 +26,8 @@ import { BCAT, CKL, COMBS, EXN, MBN } from './constants';
 import { esc, f } from './math';
 import { ckOn, fdOn, gpF, hEffMax, isG, isU, isVeh, rcv, scOn } from './helpers';
 import { cmpInfo, cmpOn, kaEq, koDesc, kpEq, omg } from './earthPressure';
-import { barCalc, comp, windCalc } from './loads';
+import { barCalc, comp, ev, windCalc } from './loads';
+import { renderFigureSvg } from './figureSvg';
 import { gEffBase, otF, qDist, scRows } from './stability';
 import { aMin, ancRC, anch, cvAll, dgCU, dgCalc, lapReq, mbName } from './rcDesign';
 
@@ -216,6 +219,21 @@ export function renderCalcSec5(S: WallState, R0: CalcAllSuccessResult): string {
       ? '<p class="mu">Characteristic values. The Geoguide 1 checks in Section 6 apply γm to the soil strength (Kah,f / Kah) and γf to variable actions – each Section 6 table shows the factor applied to every item.</p>'
       : '') +
     epcTable(S, Pk, Pf, P) +
+    (() => {
+      // Figure 2 – characteristic loads & base pressure (exact v14.0.1 call: fig({…, noEdit:1, mode:'load'}))
+      const E = R0.A.sls;
+      const F2 = renderFigureSvg(S, {
+        G,
+        C: E.C,
+        s: E.s,
+        fa: E.fa,
+        sB: ev(E.C, { sheel: 1, pvq: 1 }, { ppM: S.ppO }),
+        noEdit: true,
+        mode: 'load',
+        figId: 'f2s5',
+      });
+      return `<div class="pfig f2">${F2.svgHtml}${F2.notesHtml}</div>`;
+    })() +
     `<p class="mu xp" style="font-size:11.5px">Group: O = other loads (FC 2017 FOS 2.0 overturning / 1.5 sliding) · GW = groundwater (1.5) · W = wind (1.5) · D = permanent, restoring · A = vertical component of the earth / water force on the back (in N; reduces Mo, GG1 Fig. 39) · V = variable, used for bearing only${
       fdOn(S) ? ' · F = fence self-weight, bearing / eccentricity / RC only (ignored in sliding / overturning)' : ''
     } · P = passive. Section 6 refers to these subtotals.</p>` +
@@ -733,25 +751,7 @@ export function renderStabSec6(S: WallState, R0: CalcAllSuccessResult): string {
       ]);
   }
 
-  // δ = 0° sensitivity check note (if wall relies on δ > 0)
-  if (R0.D0) {
-    const d0 = R0.D0;
-    const d0Ok = d0.u.okAll;
-    const slTxt = P
-      ? `Fr/Fa ${f((d0.A.sl.gp || 1) / Math.max(d0.A.sl.u, 1e-9), 2)}`
-      : `FOS ${f(d0.Fc.sl.Fe, 2)} ≥ ${f(d0.Fc.sl.ref, 1)}`;
-    const otTxt = P
-      ? `FOS ${f(d0.A.ot.F * (d0.A.ot.gp || 1), 2)}`
-      : `FOS ${f(d0.Fc.ot.Fe, 2)} ≥ ${f(d0.Fc.ot.ref, 1)}`;
-    const brTxt = P
-      ? `Qult/Qn ${f(1 / Math.max(d0.A.br.u, 1e-9), 2)}`
-      : d0.Fc.br.F === Infinity
-      ? 'q ≤ qo'
-      : `FOS ${f(d0.Fc.br.F, 2)} ≥ ${f(d0.Fc.Fb, 1)}`;
-    h6 += bl('Sensitivity check – wall friction δ = 0° (informational)', d0Ok ? 'na' : 'rv', d0Ok ? 'still passes with δ = 0°' : 'relies on δ > 0°', [
-      `<span class="mu">Re-checked with δ = 0° (compressible ground / wall settlement eliminates wall friction): Sliding ${slTxt} · Overturning ${otTxt} · Bearing ${brTxt} · e = ${f(d0.A.sls.s.e, 3)} m.</span>`,
-    ]);
-  }
+  // δ = 0° sensitivity (GG1 Table 14 Note (2)) is a UI warning only in v14.0.1 (calcAll pushes it to V.W) – not printed in Section 6.
 
   return h6;
 }
@@ -1099,42 +1099,127 @@ export function renderStructSec7(S: WallState, R0: CalcAllSuccessResult): string
         : '<p class="mu">Not provided – the mass concrete is unreinforced (Step 5 “Unreinforced mass concrete”). Select “Minimum / anti-crack steel” to schedule bars.</p>');
   }
 
-  // 7.2 / 7.4 Curtailment & Lap Length Table
-  if (RS.length) {
-    const DG = dgCalc(S, R0);
-    const stemRs = RS.filter((r) => DG[r.k] && /^[sx]/.test(r.k));
-    if (stemRs.length) {
-      const CUmap = dgCU(S, R0, DG);
-      const secNo = isG(S) ? '7.4' : '7.2';
-      const rows = stemRs.map((r) => {
-        const C = CUmap[r.k];
-        const b = rcv(S, r.k);
-        const l1 = lapReq(S, r.k);
-        const l3 = lapReq(S, r.k, 3);
-        const pts = DG[r.k];
-        return [
-          esc(r.n),
-          `${f(pts[0].M)} / ${f(pts[0].V)}`,
-          C
-            ? C.none
-              ? `No – ${C.why}`
-              : `T${C.phi}@${2 * C.s} stop at <b>+${f(C.zc ?? 0)}</b> (theoretical +${f(C.zt ?? 0)} + max(d ${f(C.d ?? 0, 0)}, 12φ ${12 * C.phi}, ℓb ${f(C.lb ?? 0, 0)}) = ${f(C.ext ?? 0, 0)} mm)`
-            : '–',
-          l1 ? `T${b.d}: <b>${l1}</b>${b.d3 !== b.d && l3 ? ` · T${b.d3}: <b>${l3}</b>` : ''}` : '–',
-        ];
-      });
-      h7 +=
-        `<h3>${secNo} Curtailment of 50% main bars and lap lengths</h3>` +
-        T(
-          ['Element', 'M / V at base (kNm/m, kN/m)', 'Curtailment of 50 % main bars' + CX(' (CoP Cl 9.2.1.6)'), 'Lap length, mm' + CX(' (CoP Cl 8.7.4.1)')],
-          rows,
-          'l'
-        ) +
-        `<p class="mu xp">Curtailment: the remaining 50 % of the main bars satisfy bending and the minimum steel above the theoretical point; the stopped bars extend beyond it by the greater of d, 12φ and the anchorage length ℓb = 0.87fy·φ/(4β√fcu) (bars stopped in a tension zone). Lap length = max(ℓb, 15φ, 300 mm), rounded up to 50 mm; factor 1.0 – laps not at the top of a pour with cover &lt; 2φ, not at corners, staggered (×1.4 / ×2.0 otherwise).</p>`;
-    }
-  }
+  // 7.2 / 7.4 Bending moment and shear force diagrams, curtailment and laps (exact port of v14.0.1 dgSec)
+  if (S.xrc && RS.length) h7 += dgSec(S, R0, dgCalc(S, R0), isG(S) ? '7.4' : '7.2');
 
   return h7;
+}
+
+/* ---------------- 7.2 / 7.4 BMD / SFD panels + curtailment (exact port of v14.0.1 dgSvg / dgSec) ---------------- */
+
+export function dgSvg(
+  R0: CalcAllSuccessResult,
+  DG: DiagramMap | null,
+  big: boolean | number,
+  CUin?: Record<string, CurtailmentResult | null>,
+  S?: WallState,
+): string {
+  if (!DG) return '';
+  const CUm = CUin || (S ? dgCU(S, R0, DG) : {});
+  const W = big ? 300 : 230;
+  const Hh = big ? 330 : 240;
+  const pan: string[] = [];
+  const F = (v: number, d?: number) => f(v, d == null ? 1 : d);
+  const RS = R0.RS.filter((r) => DG[r.k]);
+  for (const r of RS) {
+    if (!/^[sx]/.test(r.k)) continue;
+    const pts = DG[r.k];
+    const z0 = pts[0].z as number;
+    const z1 = pts[pts.length - 1].z as number;
+    const C = CUm[r.k];
+    for (const [key, u, col] of [
+      ['M', 'kNm/m', '#2563eb'],
+      ['V', 'kN/m', '#dc2626'],
+    ] as const) {
+      const mx = Math.max(1e-6, ...pts.map((p) => Math.abs(p[key])));
+      const x0 = W / 2 - 10;
+      const sx = (W / 2 - 34) / mx;
+      const sy = (Hh - 50) / Math.max(z1 - z0, 1e-6);
+      const X = (v: number) => x0 + v * sx;
+      const Y = (z: number) => Hh - 24 - (z - z0) * sy;
+      let o = `<svg viewBox="0 0 ${W} ${Hh}" class=dgp><text x="${W / 2}" y="13" text-anchor="middle" class=dgt>${esc(r.n.replace(/ \(RC\)$/, ''))} – ${key === 'M' ? 'BMD' : 'SFD'}</text>`;
+      o += `<line x1="${x0}" y1="${Y(z0)}" x2="${x0}" y2="${Y(z1)}" stroke="#64748b" stroke-width="1.4"/>`;
+      o += `<polygon points="${([[0, z0], ...pts.map((p) => [p[key], p.z as number]), [0, z1]] as number[][])
+        .map(([v, z]) => f(X(v), 1) + ',' + f(Y(z), 1))
+        .join(' ')}" fill="${col}" fill-opacity=".15" stroke="${col}" stroke-width="1.3"/>`;
+      const pb = pts[0];
+      o += `<text x="${W - 4}" y="${Y(z0) + 14}" text-anchor="end" class=dgv>base: ${F(pb[key])} ${u}</text>`;
+      o += `<text x="4" y="${Y(z0) + 4}" class=dgl>+${f(z0)}</text><text x="4" y="${Y(z1) + 4}" class=dgl>+${f(z1)}</text>`;
+      if (key === 'M' && C && !C.none) {
+        const zc = C.zc as number;
+        const zt = C.zt as number;
+        o += `<line x1="${x0 - 6}" x2="${W - 6}" y1="${Y(zc)}" y2="${Y(zc)}" stroke="#16a34a" stroke-dasharray="4 3"/><text x="${W - 6}" y="${Y(zc) - 3}" text-anchor="end" class=dgl style="fill:#16a34a">50% stop +${f(zc)}</text>`;
+        o += `<line x1="${x0 - 6}" x2="${W - 60}" y1="${Y(zt)}" y2="${Y(zt)}" stroke="#16a34a" stroke-dasharray="1 3"/>`;
+      }
+      pan.push(o + '</svg>');
+    }
+  }
+  for (const k of ['T', 'H']) {
+    const pts = DG[k];
+    const r = R0.RS.find((e) => e.k === k);
+    if (!pts || !r) continue;
+    for (const [key, u, col] of [
+      ['M', 'kNm/m', '#2563eb'],
+      ['V', 'kN/m', '#dc2626'],
+    ] as const) {
+      const mx = Math.max(1e-6, ...pts.map((p) => Math.abs(p[key])));
+      const xa = pts[0].x as number;
+      const xb = pts[pts.length - 1].x as number;
+      const y0 = Hh / 2;
+      const sy = (Hh / 2 - 40) / mx;
+      const sx = (W - 40) / Math.max(Math.abs(xb - xa), 1e-6);
+      const X = (x: number) => 20 + (x - Math.min(xa, xb)) * sx;
+      const Y = (v: number) => y0 + v * sy;
+      let o = `<svg viewBox="0 0 ${W} ${Hh}" class=dgp><text x="${W / 2}" y="13" text-anchor="middle" class=dgt>${k === 'T' ? 'Toe' : 'Heel'} – ${key === 'M' ? 'BMD' : 'SFD'}</text><line x1="${X(xa)}" x2="${X(xb)}" y1="${y0}" y2="${y0}" stroke="#64748b" stroke-width="1.4"/>`;
+      o += `<polygon points="${([[xa, 0], ...pts.map((p) => [p.x as number, p[key]]), [xb, 0]] as number[][])
+        .map(([x, v]) => f(X(x), 1) + ',' + f(Y(v), 1))
+        .join(' ')}" fill="${col}" fill-opacity=".15" stroke="${col}" stroke-width="1.3"/>`;
+      const pe = k === 'T' ? pts[pts.length - 1] : pts[0];
+      o += `<text x="${k === 'T' ? W - 4 : 4}" y="${Y(pe[key]) + (pe[key] >= 0 ? 14 : -5)}" text-anchor="${k === 'T' ? 'end' : 'start'}" class=dgv>${F(pe[key])} ${u}</text>`;
+      o += `<text x="${X(xa)}" y="${y0 - 6}" text-anchor="middle" class=dgl>x ${f(xa)}</text><text x="${X(xb)}" y="${y0 - 6}" text-anchor="middle" class=dgl>x ${f(xb)}</text>`;
+      pan.push(o + '</svg>');
+    }
+  }
+  return pan.length ? `<div class=dgw>${pan.join('')}</div>` : '';
+}
+
+function dgSec(S: WallState, R0: CalcAllSuccessResult, DG: DiagramMap | null, no: string): string {
+  if (!DG) return '';
+  const RS = R0.RS.filter((r) => DG[r.k] && /^[sx]/.test(r.k));
+  if (!RS.length && !DG.T && !DG.H) return '';
+  const CUm = dgCU(S, R0, DG);
+  const rows = RS.map((r) => {
+    const C = CUm[r.k];
+    const b = rcv(S, r.k);
+    const l1 = lapReq(S, r.k);
+    const l3 = lapReq(S, r.k, 3);
+    const pts = DG[r.k];
+    return [
+      esc(r.n),
+      `${f(pts[0].M)} / ${f(pts[0].V)}`,
+      C
+        ? C.none
+          ? `No – ${C.why}`
+          : `T${C.phi}@${2 * C.s} stop at <b>+${f(C.zc as number)}</b> (theoretical +${f(C.zt as number)} + max(d ${f(C.d as number, 0)}, 12φ ${12 * C.phi}, ℓb ${f(C.lb as number, 0)}) = ${f(C.ext as number, 0)} mm)`
+        : '–',
+      l1 ? `T${b.d}: <b>${l1}</b>${b.d3 !== b.d && l3 ? ` · T${b.d3}: <b>${l3}</b>` : ''}` : '–',
+    ];
+  });
+  return (
+    `<h3>${no} Bending moment and shear force diagrams, curtailment and laps</h3>` +
+    `<p class="mu xp">ULS envelope of the Section 7 load combinations${
+      S.rck === 'env' || !S.rck || (S.rck !== 'ka' && S.rck !== 'ko') ? ' (active and at-rest)' : ''
+    }; the value at the base of each stem / face of the stem is the Section 7 design value. Above the stem base the self-weight eccentricity moment is taken as max(0, value at the base).</p>` +
+    dgSvg(R0, DG, 0, CUm) +
+    (RS.length
+      ? T(
+          ['Element', 'M / V at base (kNm/m, kN/m)', 'Curtailment of 50 % main bars' + CX(' (CoP Cl 9.2.1.6)'), 'Lap length, mm' + CX(' (CoP Cl 8.7.4.1)')],
+          rows,
+          'l',
+        ) +
+        `<p class="mu xp">Curtailment: the remaining 50 % of the main bars satisfy bending and the minimum steel above the theoretical point; the stopped bars extend beyond it by the greater of d, 12φ and the anchorage length ℓb = 0.87fy·φ/(4β√fcu) (bars stopped in a tension zone). Lap length = max(ℓb, 15φ, 300 mm), rounded up to 50 mm; factor 1.0 – laps not at the top of a pour with cover &lt; 2φ, not at corners, staggered (×1.4 / ×2.0 otherwise).</p>`
+      : '')
+  );
 }
 
 /* ---------------- Section 8: Internal Limitations & Verification ---------------- */

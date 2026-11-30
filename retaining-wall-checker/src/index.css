@@ -315,6 +315,12 @@ body,
 .calc-sheet .xp { display: none; }
 .calc-sheet.full .xp { display: inline; }
 .calc-sheet.full div.xp { display: block; }
+.calc-sheet .dgw { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.calc-sheet .dgp { width: 230px; max-width: 48%; height: auto; border: 1px solid var(--border-hairline); border-radius: 4px; background: #fff; }
+.calc-sheet .dgt { font-size: 11px; font-weight: 600; fill: #0f172a; }
+.calc-sheet .dgv { font-size: 10px; fill: #0f172a; }
+.calc-sheet .dgl { font-size: 9px; fill: #475569; }
+@media print { .calc-sheet .dgp { width: 31%; max-width: 31%; break-inside: avoid; } .calc-sheet .dgw { break-inside: avoid; } }
 .calc-sheet .tw { overflow-x: auto; margin: 6px 0 12px; border: 1px solid var(--border-hairline); border-radius: 7px; background: var(--surface-panel); }
 .calc-sheet table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .calc-sheet th { text-align: left; padding: 6px 9px; background: var(--surface-chrome); color: var(--text-secondary); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--border-hairline); white-space: nowrap; }
