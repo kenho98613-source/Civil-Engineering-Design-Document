@@ -287,7 +287,7 @@ export function renderFigureSvg(S: WallState, c: FigureRenderInput): FigureRende
     )
     .join('')}<pattern id="${FI}dots" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0,6L6,0M0,12L12,0M6,12L12,6M12,18L18,12M12,24L24,12M18,24L24,18" stroke="var(--cad-soil-hatch, #cbc5b9)" stroke-width=".75" fill="none"/><path d="M12,6L18,12M15,3L21,9M18,0L24,6M0,18L6,24M3,15L9,21M6,12L12,18" stroke="var(--cad-soil-hatch, #cbc5b9)" stroke-width=".75" fill="none"/></pattern><pattern id="${FI}hat" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0,10L10,0" stroke="var(--cad-fdn-hatch, #c6c1b7)" stroke-width=".75"/></pattern><pattern id="${FI}hat2" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#94a3b8" stroke-width="1"/></pattern><pattern id="${FI}qhat" width="6" height="6" patternUnits="userSpaceOnUse"><line x1="3" y1="0" x2="3" y2="6" stroke="#d97706" stroke-width=".9" stroke-opacity=".55"/></pattern></defs>`;
 
-  type LabelTuple = [number, number, string, string | null, string | null, string | null, EditSpec | null?];
+  type LabelTuple = [number, number, string, string | null, string | null, string | null, (EditSpec | null)?];
   interface ForceArrow {
     a: [number, number, number, number];
     k: string;
@@ -1166,20 +1166,22 @@ export function renderFigureSvg(S: WallState, c: FigureRenderInput): FigureRende
         : `Dimensions m, levels mPD, loads kN/m (characteristic, governing middle-third case) · arrow length ∝ force${NE ? '' : ' · blue boxes editable · drag ● handles'}`;
 
   if (SL_) {
+    // Note wording restored verbatim from v14.0.1 fig()
+    const wv = C.it.some((i) => i.cat === 'water' && i.dir === 'v');
     NT.push(
       isG(S)
-        ? `GG1 Fig. 39 components on the back of the wall: ΣPah, ΣPah,q = horizontal component of active thrust; ΣPav, Pav,q = vertical component; U1h = water on the back (Ka ${C.P.kaLab} = ${f(C.P.Ka ?? 0, 3)}, Kah = ${f(K, 3)}${pas ? `, Kp = ${f(C.P.Kp, 3)}` : ''}); W = concrete, Ws = soil resting on the wall, U = uplift (U2), R = resultant at base.`
-        : `ΣPq, ΣPa = active thrust from surcharge and soil, Pw = water (Ka ${C.P.kaLab} = ${f(C.P.Ka ?? 0, 3)}, Kah = ${f(K, 3)}${pas ? `, Kp = ${f(C.P.Kp, 3)}` : ''}); W = concrete, Ws = soil on base, Pv = vertical component of earth pressure, U = uplift, R = resultant at base.`,
+        ? `GG1 Fig. 39 components on the back of the wall: ΣPah, ΣPah,q = horizontal component of the active thrust from soil and surcharge, Pah = Pa·cos(α + δ) – sliding / overturning; ΣPav, Pav,q = vertical component, Pav = Pah·tan(α + δ) – adds to N, reduces Mo; U1h${wv ? ' / U1v' : ''} = water on the back (U1h = U1·cosα${wv ? ', U1v = U1·sinα' : ''}) (Ka ${C.P.kaLab} = ${f(C.P.Ka ?? 0, 3)}, Kah = ${f(K, 3)}${pas ? `, Kp = ${f(C.P.Kp, 3)}` : ''}); W = concrete, Ws = soil resting on the wall, U = uplift (U2), R = resultant at the base. Components in Section 5.`
+        : `ΣPq, ΣPa = active thrust from surcharge and soil, Pw = water (Ka ${C.P.kaLab} = ${f(C.P.Ka ?? 0, 3)}, Kah = ${f(K, 3)}${pas ? `, Kp = ${f(C.P.Kp, 3)}` : ''}); W = concrete, Ws = soil on the base, Pv = vertical component of earth pressure, U = uplift, R = resultant at the base. Components in Section 5.`,
     );
-    if (L) NT.push(`${L.cat === 'wind' ? 'Fw = fence wind' : 'Fb = barrier load'} – governing wall-top load case.`);
+    if (L) NT.push(`${L.cat === 'wind' ? 'Fw = fence wind' : 'Fb = barrier load'} – the governing wall-top load case.`);
     if (FBx) {
       NT.push(
         vSOn(S)
-          ? `Fb (dashed) = vehicle impact ${f(FBx.F, 2)} kN/m at +${f(+S.Zb + FBx.z)} mPD – structural design only.`
-          : `Fb (dashed) = barrier load ${f(FBx.F, 2)} kN/m.`,
+          ? `Fb (dashed) = vehicle impact ${f(FBx.F, 2)} kN/m at +${f(+S.Zb + FBx.z)} mPD – structural design only, not in the stability checks.`
+          : `Fb (dashed) = barrier load ${f(FBx.F, 2)} kN/m – checked in the stability cases with barrier; the case drawn is ${L ? 'with fence wind' : 'without wall-top load'}.`,
       );
     }
-    if (C.qi > 0) NT.push('Qin / q_in = surcharge on heel side – used for bearing and RC design only.');
+    if (C.qi > 0) NT.push('Qin / q_in = surcharge on the heel side – used for bearing and RC design only (not in sliding / overturning).');
   }
 
   const svgHtml = o + tx(12, 17, cap, 'start', null, 'cap') + '</svg>';

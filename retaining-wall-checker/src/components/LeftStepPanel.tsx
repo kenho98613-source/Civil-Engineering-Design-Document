@@ -392,44 +392,6 @@ export function LeftStepPanel({
               )}
             </AdvancedBlock>
 
-            <AdvancedBlock title="Project Factor γ_proj (Multiplier)" badge={S.gpon ? `×${f(S.gpv, 2)}` : undefined}>
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={!!S.gpon}
-                  onChange={(e) => setField('gpon', e.target.checked ? 1 : 0, true)}
-                />
-                <span>Apply extra project-specific factor γ_proj</span>
-              </label>
-              {!!S.gpon && (
-                <div className="space-y-1.5 pt-1">
-                  <NumRow label="Factor γ_proj" value={S.gpv} step={0.05} onChange={(v) => setField('gpv', v)} />
-                  <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input type="checkbox" checked={!!S.gpS} onChange={(e) => setField('gpS', e.target.checked ? 1 : 0, true)} />
-                    <span>Apply to Sliding</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input type="checkbox" checked={!!S.gpO} onChange={(e) => setField('gpO', e.target.checked ? 1 : 0, true)} />
-                    <span>Apply to Overturning</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input type="checkbox" checked={!!S.gpA} onChange={(e) => setField('gpA', e.target.checked ? 1 : 0, true)} />
-                    <span>Apply to RC actions (Mu, Vu)</span>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs">
-                    <span style={{ color: 'var(--text-secondary)' }}>Source / contract clause</span>
-                    <input
-                      type="text"
-                      value={S.gpsrc || ''}
-                      onChange={(e) => setField('gpsrc', e.target.value)}
-                      placeholder="e.g. Particular Spec Cl. 5.2"
-                      className="w-full px-2 py-1 rounded border text-xs"
-                      style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--surface-canvas)' }}
-                    />
-                  </label>
-                </div>
-              )}
-            </AdvancedBlock>
           </>
         )}
 
@@ -1003,24 +965,6 @@ export function LeftStepPanel({
                 <span>Include q_in in heel RC slab design</span>
               </label>
             </SectionCard>
-
-            <AdvancedBlock
-              title="Line Load Behind Wall (GG1 Fig. 25)"
-              badge={S.lon ? `${f(S.lQv, 0)}/${f(S.lQh, 0)} kN/m` : undefined}
-              defaultOpen={!!S.lon}
-            >
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
-                <input type="checkbox" checked={!!S.lon} onChange={(e) => setField('lon', e.target.checked ? 1 : 0, true)} />
-                <span>Include surface line load (Qv, Qh)</span>
-              </label>
-              {!!S.lon && (
-                <div className="space-y-1.5 pt-1">
-                  <NumRow label="Vertical Qv" value={S.lQv} unit="kN/m" step={5} onChange={(v) => setField('lQv', v)} />
-                  <NumRow label="Horizontal Qh" value={S.lQh} unit="kN/m" step={5} onChange={(v) => setField('lQh', v)} />
-                  <NumRow label="Distance x behind back" value={S.lx} unit="m" step={0.1} onChange={(v) => setField('lx', v)} />
-                </div>
-              )}
-            </AdvancedBlock>
 
             <SectionCard title="Fence Wind & Self-Weight">
               <label className="flex items-center gap-2 text-xs cursor-pointer">

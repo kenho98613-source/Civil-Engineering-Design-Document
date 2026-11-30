@@ -204,7 +204,9 @@ export async function runAutoOptimizer(
 
   const cm = lean(base);
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  return best
+  // `best` is assigned inside the `consider` closure – widen it back from TS control-flow narrowing (`null`).
+  const bestR = best as OptimizeCandidate | null;
+  return bestR
     ? {
         key,
         G1,
@@ -219,7 +221,7 @@ export async function runAutoOptimizer(
           vol: cm.err ? NaN : cm.vol,
           m: cm,
         },
-        best: { ...best, tb: best.tb ?? +base.tb },
+        best: { ...bestR, tb: bestR.tb ?? +base.tb },
       }
     : { none: 1, Lmax, tbs, key };
 }

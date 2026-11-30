@@ -74,6 +74,20 @@ export interface WallTabStatus {
   status: 'pass' | 'fail' | 'error';
 }
 
+// v14 linkLevels: dragging the retained ground (@H / Hr) above the wall top raises the wall top to follow.
+// Return a user-facing note when that happened, so the change in wall height is never silent.
+function linkLevelsWithNote(draft: WallState, paramPath: string): string | null {
+  const before = draft.st.length ? +draft.st[0].top : +draft.gBh;
+  linkLevels(draft, paramPath);
+  const after = draft.st.length ? +draft.st[0].top : +draft.gBh;
+  if (Math.abs(after - before) > 1e-9 && (paramPath === '@H' || paramPath === 'Hr')) {
+    return draft.st.length
+      ? `Wall top raised to +${after.toFixed(2)} mPD to follow the retained ground level`
+      : `Block height increased to ${after.toFixed(2)} m to follow the retained ground level`;
+  }
+  return null;
+}
+
 export function useProjectStore() {
   const [project, setProject] = useState<ProjectFile>(loadInitialProject);
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -92,6 +106,7 @@ export function useProjectStore() {
   const [hoveredField, setHoveredField] = useState<string | null>(null);
 
   // Undo / redo history per active wall session (700ms merge window, matching v14.0.1)
+  const dragNoteRef = useRef<string | null>(null);
   const historyRef = useRef<{ undo: string[]; redo: string[]; cur: string; ts: number }>({
     undo: [],
     redo: [],
@@ -304,16 +319,21 @@ export function useProjectStore() {
 
   const editFigureParam = useCallback(
     (paramPath: string, value: number) => {
+      // Probe on a copy of the current state so the note is known now (state updaters run later).
+      const probe = structuredClone(state);
+      setVirtualParam(probe, paramPath, value);
+      syncState(probe);
+      const note = linkLevelsWithNote(probe, paramPath);
       commitState(
         (draft) => {
           setVirtualParam(draft, paramPath, value);
           syncState(draft);
           linkLevels(draft, paramPath);
         },
-        { forceHistory: true, message: `Updated ${paramPath.replace('@', '')} = ${value}` },
+        { forceHistory: true, message: note ?? `Updated ${paramPath.replace('@', '')} = ${value}` },
       );
     },
-    [commitState],
+    [commitState, state],
   );
 
   // Live SVG drag preview (updates state without pushing intermediate undo frames)
@@ -324,7 +344,8 @@ export function useProjectStore() {
       const draft = structuredClone(curEntry.S);
       setVirtualParam(draft, paramPath, value);
       syncState(draft);
-      linkLevels(draft, paramPath);
+      const note = linkLevelsWithNote(draft, paramPath);
+      if (note) dragNoteRef.current = note;
       nextTypes[prev.active] = { ...curEntry, S: draft };
       return { ...prev, types: nextTypes };
     });
@@ -338,7 +359,8 @@ export function useProjectStore() {
         pushHistory(curS, true);
         return prev;
       });
-      notify(label);
+      notify(dragNoteRef.current ? `${label} · ${dragNoteRef.current}` : label);
+      dragNoteRef.current = null;
     },
     [notify, pushHistory],
   );
